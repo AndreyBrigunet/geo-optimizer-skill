@@ -101,12 +101,16 @@ def geo_audit(url: str, score_version: int = 2, include_receipt: bool = False) -
 
     Args:
         url: URL of the site to audit (e.g. https://example.com)
-        score_version: Scoring rubric version: 2 (default), 3 (robots.txt scored as access), 4 (v3 plus schema by page type) or 1 (legacy).
+        score_version: Scoring rubric version: 2 (default), 3 (robots.txt scored as access), 4 (v3 plus schema by page type), 5 (v4 plus robots judged on the page and a stricter schema visibility check), 6 (v5 plus an access gate that caps the score of a page AI crawlers cannot read) or 1 (legacy).
         include_receipt: Optional boolean flag to attach an execution receipt
             with completed stages and telemetry metrics (default False).
             When enabled, receipt.terminal_error is one of: 'timeout',
             'connection_failed', 'http_error', 'too_large', 'unsafe_url',
             'invalid_argument', 'internal', or None on success.
+            stages_failed may include a fetch stage when auxiliary files (such as
+            robots.txt, llms.txt, or AI discovery endpoints) could not be fetched
+            (listed in failed_fetches), while terminal_error remains None and the
+            audit score is returned.
     """
     from geo_optimizer.utils.validators import validate_public_url
 
@@ -127,7 +131,7 @@ def geo_audit(url: str, score_version: int = 2, include_receipt: bool = False) -
     from geo_optimizer.models.config import AUDIT_STEPS, CATEGORY_MAX_BY_VERSION
 
     if isinstance(score_version, bool) or score_version not in CATEGORY_MAX_BY_VERSION:
-        err_payload = {"error": "score_version must be 1, 2, 3 or 4", "url": url}
+        err_payload = {"error": "score_version must be 1, 2, 3, 4, 5 or 6", "url": url}
         if include_receipt:
             err_payload["receipt"] = {
                 "url": url,
@@ -151,22 +155,39 @@ def geo_audit(url: str, score_version: int = 2, include_receipt: bool = False) -
         return stages_started[:-1], [stages_started[-1]]
 
     try:
-        from geo_optimizer.core.audit import run_full_audit
+        from geo_optimizer.core.audit import get_audit_telemetry, reset_audit_telemetry, run_full_audit
+
+        if include_receipt:
+            reset_audit_telemetry()
 
         result = run_full_audit(url, score_version=score_version, on_step=on_step if include_receipt else None)
         if not include_receipt:
             return _to_json(result)
 
+        telemetry = get_audit_telemetry()
+        failed_fetches = list(telemetry.get("fetch_errors", []))
+
         # An unreachable homepage or an HTTP error ends the audit early with
         # result.error set instead of raising.
         raw_error = getattr(result, "error", None)
         terminal_error = _normalize_terminal_error(raw_error)
-        completed, failed = split_failed() if terminal_error else (stages_started, [])
+        if terminal_error:
+            completed, failed = split_failed()
+        else:
+            completed = list(stages_started)
+            failed = []
+            if failed_fetches:
+                fetch_stage = AUDIT_STEPS[0]
+                if fetch_stage in completed:
+                    completed.remove(fetch_stage)
+                if fetch_stage not in failed:
+                    failed.append(fetch_stage)
         data = asdict(result) if hasattr(result, "__dataclass_fields__") else dict(result)
         data["receipt"] = {
             "url": url,
             "stages_completed": completed,
             "stages_failed": failed,
+            "failed_fetches": failed_fetches,
             "duration_ms": getattr(result, "audit_duration_ms", 0),
             "terminal_error": terminal_error,
         }
@@ -603,8 +624,13 @@ def geo_trust_score(url: str) -> str:
 def geo_negative_signals(url: str) -> str:
     """Check negative signals that reduce AI citation probability.
 
-    Detects: CTA overload, popups, thin content, broken links, keyword stuffing,
-    missing author, high boilerplate, mixed signals. Severity: clean/low/medium/high.
+    Detects: CTA overload, popups, thin content, empty/placeholder links, keyword
+    stuffing, missing author, high boilerplate, mixed signals. Severity:
+    clean/low/medium/high.
+
+    Link targets are NOT fetched here: ``empty_links_count`` counts hrefs that
+    point nowhere in the markup, and ``broken_links_count`` stays null (not
+    verified). Use ``geo audit --check-links`` to verify internal link targets.
 
     Args:
         url: URL to check (e.g. https://example.com)

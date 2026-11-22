@@ -15,7 +15,9 @@ Supports:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 # Maximum byte limit for the robots.txt file (RFC 9309 §2.5)
 _MAX_ROBOTS_BYTES = 500 * 1024
@@ -124,7 +126,64 @@ def parse_robots_txt(content: str) -> dict[str, AgentRules]:
     return agent_rules
 
 
-def _is_path_allowed(path: str, rules: AgentRules) -> bool | None:
+_UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+_PERCENT_ESCAPE = re.compile(r"%([0-9A-Fa-f]{2})")
+
+
+def _normalize_path(value: str) -> str:
+    """Bring a rule or a path to one spelling before comparing them (RFC 9309 §2.2.2): raw non-ASCII
+    characters become UTF-8 percent escapes, escape hex digits are upper case, and escapes of unreserved
+    characters are decoded. ``%2F`` stays encoded: it is not the same as ``/``."""
+    value = quote(value, safe="/%:@!$&'()*+,;=?-._~")
+
+    def _fix(match: re.Match[str]) -> str:
+        char = chr(int(match.group(1), 16))
+        return char if char in _UNRESERVED else "%" + match.group(1).upper()
+
+    return _PERCENT_ESCAPE.sub(_fix, value)
+
+
+def _rule_matches(rule_path: str, path: str, *, wildcards: bool) -> bool:
+    """Whether one Allow/Disallow value matches ``path``.
+
+    Default (``wildcards=False``): plain prefix match, the behaviour of rubrics v1 to v4, where ``*`` and
+    ``$`` are ordinary characters. With ``wildcards=True`` RFC 9309 §2.2.3 applies: ``*`` matches any run of
+    characters and a final ``$`` anchors the end of the path; rule and path are percent-normalised first.
+    """
+    if not wildcards:
+        return path.startswith(rule_path) or rule_path == "/"
+    rule_path, path = _normalize_path(rule_path), _normalize_path(path)
+    anchored = rule_path.endswith("$")
+    body = rule_path[:-1] if anchored else rule_path
+    return _glob_matches(body.split("*"), path, anchored)
+
+
+def _glob_matches(parts: list[str], path: str, anchored: bool) -> bool:
+    """Match the pieces of a rule between its ``*`` against ``path``, without a regular expression.
+
+    The first piece must open the path; the middle pieces are found left to right (the leftmost find leaves the
+    most room for what follows); the last piece must close the path when the rule ends with ``$``, otherwise it
+    only has to occur after the previous piece. Cost: one ``str.find`` per piece. A regex built from the same
+    rule backtracks without bound on a hostile robots.txt such as ``/a*a*a*a*a*b``.
+    """
+    first, *rest = parts
+    if not path.startswith(first):
+        return False
+    pos = len(first)
+    if not rest:
+        return pos == len(path) if anchored else True
+    *middle, last = rest
+    for piece in middle:
+        found = path.find(piece, pos)
+        if found < 0:
+            return False
+        pos = found + len(piece)
+    if anchored:
+        return len(path) - len(last) >= pos and path.endswith(last)
+    return path.find(last, pos) >= 0
+
+
+def _is_path_allowed(path: str, rules: AgentRules, *, wildcards: bool = False) -> bool | None:
     """
     Check if a path is allowed according to the longest-match rule (RFC 9309 §2.2.2).
 
@@ -134,6 +193,7 @@ def _is_path_allowed(path: str, rules: AgentRules) -> bool | None:
     Args:
         path: The path to check (e.g. "/public/page")
         rules: The agent's rules
+        wildcards: Apply RFC 9309 §2.2.3 (``*`` and ``$``); off by default for rubrics v1 to v4
 
     Returns:
         True if allowed, False if blocked, None if no rule matches
@@ -147,7 +207,7 @@ def _is_path_allowed(path: str, rules: AgentRules) -> bool | None:
             # Empty Disallow = allow everything (RFC compliant)
             continue
         # Fix #428: RFC 9309 §2.2.2 — wildcard * is NOT a metacharacter, only / is root
-        if path.startswith(disallow_path) or disallow_path == "/":
+        if _rule_matches(disallow_path, path, wildcards=wildcards):
             match_len = len(disallow_path)
             if match_len > best_length:
                 best_length = match_len
@@ -160,7 +220,7 @@ def _is_path_allowed(path: str, rules: AgentRules) -> bool | None:
     for allow_path in rules.allow:
         if not allow_path:
             continue
-        if path.startswith(allow_path) or allow_path == "/":
+        if _rule_matches(allow_path, path, wildcards=wildcards):
             match_len = len(allow_path)
             if match_len > best_length:
                 best_length = match_len
@@ -176,6 +236,9 @@ def classify_bot(
     bot: str,
     description: str,
     agent_rules: dict[str, AgentRules],
+    *,
+    page_path: str = "/",
+    wildcards: bool = False,
 ) -> BotStatus:
     """
     Classify a bot as allowed, blocked, partial, or missing based on robots.txt rules.
@@ -188,6 +251,10 @@ def classify_bot(
         bot: Bot name (e.g. "GPTBot")
         description: Bot description
         agent_rules: Parsed robots.txt rules
+        page_path: Path the bot is judged on. The default "/" keeps the root reading of rubrics v1 to v4, including
+            the "partial" status; another path (rubric v5) classifies the bot for that page: blocked or allowed, by
+            longest match.
+        wildcards: Apply RFC 9309 §2.2.3 (``*`` and ``$``) to the rules
 
     Returns:
         BotStatus with classification
@@ -208,6 +275,19 @@ def classify_bot(
         return BotStatus(bot=bot, description=description, status="missing")
 
     rules = agent_rules[found_agent]
+
+    if page_path != "/":
+        # Rubric v5: judge the bot on the page itself, with RFC 9309 matching. "Partial" is a statement about the
+        # whole site (everything blocked except some paths), so it only exists for the root reading below.
+        decision = _is_path_allowed(page_path, rules, wildcards=wildcards)
+        return BotStatus(
+            bot=bot,
+            description=description,
+            status="blocked" if decision is False else "allowed",
+            matched_agent=found_agent,
+            disallow_paths=rules.disallow,
+            via_wildcard=via_wildcard,
+        )
 
     # Check if the bot is completely blocked (Disallow: / or /*)
     is_blocked_root = any(d in ("/", "/*") for d in rules.disallow)
@@ -245,7 +325,7 @@ def classify_bot(
     else:
         # Use longest-match to check the root path "/"
         # If "/" is allowed, the bot is "allowed"
-        decision = _is_path_allowed("/", rules)
+        decision = _is_path_allowed("/", rules, wildcards=wildcards)
         if decision is False:
             return BotStatus(
                 bot=bot,

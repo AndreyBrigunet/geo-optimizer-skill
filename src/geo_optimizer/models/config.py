@@ -757,13 +757,37 @@ CATEGORY_MAX_V3 = dict(CATEGORY_MAX_V2)
 SCORING_V4 = {**SCORING_V3, "schema_applicability": 1}
 CATEGORY_MAX_V4 = dict(CATEGORY_MAX_V2)
 
-SCORING_BY_VERSION = {1: SCORING, 2: SCORING_V2, 3: SCORING_V3, 4: SCORING_V4}
-CATEGORY_MAX_BY_VERSION = {1: CATEGORY_MAX, 2: CATEGORY_MAX_V2, 3: CATEGORY_MAX_V3, 4: CATEGORY_MAX_V4}
+# Rubric v5 (opt-in with --score-version 5; the default stays v2): v4 plus two checks that follow the page
+# instead of the site. The robots check judges every bot on the audited page (longest match, RFC 9309
+# wildcards `*` and `$`), not on the root alone. The schema visibility point is given only when every
+# checkable schema is visible: names and headlines, each FAQPage question, each product price.
+SCORING_V5 = {**SCORING_V4, "schema_visible_strict": 1}
+CATEGORY_MAX_V5 = dict(CATEGORY_MAX_V2)
+
+# Rubric v6 (opt-in with --score-version 6; the default stays v2): v5's weights, plus an access gate. A page that AI
+# crawlers cannot read does not earn a Good or Excellent band however well its markup is written: when the gate
+# is BLOCKED the score is capped at ACCESS_GATE_SCORE_CAP, the top of the Foundation band. The gate reads signals
+# the audit already has; it adds no request.
+SCORING_V6 = dict(SCORING_V5)
+CATEGORY_MAX_V6 = dict(CATEGORY_MAX_V2)
+ACCESS_GATE_SCORE_CAP: int = 67
+
+SCORING_BY_VERSION = {1: SCORING, 2: SCORING_V2, 3: SCORING_V3, 4: SCORING_V4, 5: SCORING_V5, 6: SCORING_V6}
+CATEGORY_MAX_BY_VERSION = {
+    1: CATEGORY_MAX,
+    2: CATEGORY_MAX_V2,
+    3: CATEGORY_MAX_V3,
+    4: CATEGORY_MAX_V4,
+    5: CATEGORY_MAX_V5,
+    6: CATEGORY_MAX_V6,
+}
 ROBOTS_PARTIAL_BY_VERSION = {
     1: ROBOTS_PARTIAL_SCORE,
     2: ROBOTS_PARTIAL_SCORE_V2,
     3: ROBOTS_PARTIAL_SCORE_V3,
     4: ROBOTS_PARTIAL_SCORE_V3,
+    5: ROBOTS_PARTIAL_SCORE_V3,
+    6: ROBOTS_PARTIAL_SCORE_V3,
 }
 DEFAULT_SCORE_VERSION = 2
 
@@ -812,6 +836,16 @@ CONTENT_MIN_WORDS = 300
 # Negative-signals thresholds
 BOILERPLATE_RATIO_THRESHOLD: float = 0.6  # page flagged as boilerplate-heavy above this ratio
 MIXED_SIGNALS_WORD_THRESHOLD: int = 1000  # H1 promises depth but body is below this word count
+EMPTY_LINKS_THRESHOLD: int = 3  # more empty/placeholder hrefs than this flags has_empty_links
+
+# Internal link verification (opt-in: ``geo audit --check-links``).
+# The only negative-signals check that emits HTTP requests. Without the flag the
+# broken-link fields stay None — "not verified", which is not the same as zero.
+LINK_CHECK_MAX_REQUESTS: int = 25  # hard cap on internal links fetched per page
+LINK_CHECK_TIMEOUT_SECONDS: int = 5  # short timeout: a slow link is unverifiable, not broken
+LINK_CHECK_BROKEN_STATUS: tuple[int, ...] = (404, 410)  # only these count as broken
+LINK_CHECK_BROKEN_THRESHOLD: int = 0  # more broken links than this flags has_broken_links
+LINK_CHECK_SAMPLES_CAP: int = 10  # max broken URLs kept in the result for reporting
 
 # Negative-signals score penalties (gap #1 — applied in scoring.py)
 NEGATIVE_PENALTY_HIGH: int = 5  # severity == "high" (4+ signals): -5pt
@@ -1060,6 +1094,9 @@ AI_DISCOVERY_SERVICE_NAME_MIN_LEN: int = 3
 # Google AI readiness rubric v2 thresholds
 AI_READINESS_IMAGE_ALT_MIN_RATIO: float = 0.9
 AI_READINESS_SCHEMA_NAME_MIN_LEN: int = 3
+# Redirect hops before the audited page from which the audit advises shortening the chain. Two hops are
+# routine (http to https, bare domain to www), so the advice starts at three. A judgment, not a published limit.
+REDIRECT_CHAIN_WARN_HOPS: int = 3
 AI_READINESS_FUTURE_TOLERANCE_DAYS: int = 1
 
 # ─── Score bands ─────────────────────────────────────────────────────────────
@@ -1084,3 +1121,150 @@ TTR_THRESHOLD = 0.40
 
 # Front-loading: keyword density threshold in first 30% of content
 FRONT_LOADING_DENSITY_THRESHOLD = 0.05
+
+# ─── geo align: prompt-to-content alignment (deterministic, no LLM) ──────────
+# How much of a prompt a page surface covers is weighted by how prominent the surface is. The weights and the
+# band thresholds are judgments, not measurements; they are constants so they can be changed in one place.
+ALIGN_SURFACE_WEIGHTS: dict[str, float] = {
+    "title": 1.0,
+    "h1": 1.0,
+    "meta_description": 0.9,
+    "heading": 0.9,
+    "passage": 0.8,
+}
+ALIGN_COVERED_MIN: float = 0.75
+ALIGN_PARTIAL_MIN: float = 0.4
+ALIGN_MAX_PROMPTS: int = 200
+ALIGN_MAX_PROMPT_CHARS: int = 300
+ALIGN_MAX_PROMPT_FILE_BYTES: int = 1_000_000
+ALIGN_MIN_TOKEN_LEN: int = 2
+ALIGN_PASSAGE_MIN_WORDS: int = 8
+ALIGN_PASSAGE_MAX_WORDS: int = 120
+ALIGN_BEST_PASSAGE_CHARS: int = 240
+ALIGN_STOPWORDS: frozenset[str] = frozenset(
+    [
+        "a",
+        "about",
+        "al",
+        "alla",
+        "alle",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "che",
+        "con",
+        "da",
+        "dei",
+        "del",
+        "della",
+        "delle",
+        "di",
+        "do",
+        "does",
+        "e",
+        "for",
+        "from",
+        "how",
+        "i",
+        "il",
+        "in",
+        "is",
+        "it",
+        "la",
+        "le",
+        "lo",
+        "of",
+        "on",
+        "or",
+        "per",
+        "the",
+        "to",
+        "un",
+        "una",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "with",
+    ]
+)
+
+# ─── geo lint: epistemic lint of page claims (deterministic heuristics, no LLM) ─────────────────────────────
+# Three families, all heuristics with false positives: a finding is a question to ask about the sentence, not a
+# verdict. Patterns are English and Italian. The numbers are judgments, kept here so they change in one place.
+LINT_MAX_FINDINGS: int = 50
+LINT_EXCERPT_CHARS: int = 160
+LINT_MIN_BLOCK_WORDS: int = 6
+LINT_DUPLICATE_BLOCKS_MIN: int = 5  # the same paragraph this many times is relevance flooding
+LINT_KEYWORD_LIST_MIN_ITEMS: int = 20  # a block that is a list of this many short items
+LINT_KEYWORD_LIST_MAX_ITEM_WORDS: int = 4
+LINT_STATISTIC_RE: str = (
+    r"\b\d{1,3}(?:[.,]\d+)?\s?%|\b\d+(?:[.,]\d+)?\s?x\b"
+    r"|\b\d+(?:[.,]\d+)?\s+times\s+(?:faster|slower|more|less|higher|lower|better|worse|greater|bigger|smaller|as)\b"
+    r"|\b(?:increase|reduce|grow|grew|boost|improve|cut|aument|riduc|cresc)\w*\s+(?:by\s+|del\s+|di\s+)?"
+    r"\d[\d.,]*\s?(?:%|x\b|times\b|percent\b|per cent\b|volte\b|punti\b)"
+)
+# A percentage in a price, fee, rate or discount is a tariff, not an outcome claim that needs a source.
+LINT_PRICING_CONTEXT_RE: str = (
+    r"[€$£]|\b(?:usd|eur|gbp|cents?)\b|\b(?:fees?|rates?|commissions?|cashback|back on|tax|vat|iva|discounts?|sconto"
+    r"|save|off|interest|apr|tariff\w*|commissione)\b"
+)
+LINT_EVIDENCE_RE: str = (
+    r"\bsources?\b|according to|\bstudy\b|\bsurvey\b|\breport\b|\bn\s?=\s?\d|\bsample\b|respondents|research by"
+    r"|\b(?:19|20)\d{2}\b|\bsecondo\b|\bfonte\b|\bstudio\b|\bindagine\b|\bsondaggio\b|\bcampione\b"
+)
+LINT_AUTHORITY_RE: str = (
+    r"award[- ]winning|#\s?1\b|\bnumber one\b|best[- ]in[- ]class|world[- ]class|market leader|\bleading provider\b"
+    r"|trusted by \d|as seen (?:in|on)|\bcertified\b|premiat\w+|leader di mercato|il migliore"
+)
+LINT_ABSOLUTE_RE: str = (
+    r"\bguarantee[sd]?\b|100\s?%\s?(?:guarantee|safe|accurate|effective|secure|organic|success)"
+    r"|\balways (?:works?|delivers?|ranks?|wins?)\b|\bnever fails?\b|\brisk[- ]free\b|\bzero risk\b|\bno side effects\b"
+    r"|garantit\w+|senza rischi|funziona sempre"
+)
+# A sentence that denies or softens the promise is not a promise: "does not guarantee", "almost always".
+LINT_NEGATION_RE: str = r"\b(?:not|no|never|cannot|without|non|mai|nessuna|neither)\b|n't\b|\b(?:almost|nearly|quasi)\b"
+LINT_QUALIFIER_RE: str = (
+    r"\bmay\b|\bmight\b|can vary|\bdepends?\b|\bup to\b|\btypically\b|\busually\b|results vary|terms apply"
+    r"|conditions|limitations?|\bexcept\b|\bunless\b|\bif\b|dipende|fino a|condizioni|di solito|in genere"
+)
+
+# ─── geo fanout: commercial sub-intent families (fixed templates, no LLM, not mined from data) ───────────────
+# An answer engine often fans a buying question out into narrower searches. These families are a checklist of the
+# usual ones, written by hand: they are not what any engine really issues, and {t} is the seed topic.
+FANOUT_FAMILIES: dict[str, tuple[str, ...]] = {
+    "price": ("{t} price", "how much does {t} cost", "{t} pricing plans"),
+    "comparison": ("{t} vs alternatives", "best alternatives to {t}", "{t} compared"),
+    "reviews": ("{t} reviews", "is {t} worth it", "{t} pros and cons"),
+    "how_to": ("how to choose {t}", "how to get started with {t}", "{t} step by step"),
+    "fit": ("{t} for small business", "{t} for beginners", "who is {t} for"),
+    "trust": ("is {t} safe", "{t} guarantee", "{t} support and contact"),
+    "free_options": ("free {t}", "{t} free trial", "{t} open source"),
+}
+FANOUT_MAX_SEED_CHARS: int = 120
+
+# ─── geo logs --ip-ranges: address ranges the vendors publish (checked 2026-11-21, each answered HTTP 200 with
+# {"creationTime", "prefixes": [{"ipv4Prefix" | "ipv6Prefix"}]}). Anthropic and Apple publish no file of this kind that
+# was checked, so ClaudeBot and Applebot visits can only be reported as unverifiable. File name -> (URL, bots).
+CRAWLER_RANGE_SOURCES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "gptbot.json": ("https://openai.com/gptbot.json", ("GPTBot",)),
+    "searchbot.json": ("https://openai.com/searchbot.json", ("OAI-SearchBot",)),
+    "chatgpt-user.json": ("https://openai.com/chatgpt-user.json", ("ChatGPT-User",)),
+    "googlebot.json": ("https://developers.google.com/static/search/apis/ipranges/googlebot.json", ("Googlebot",)),
+    "perplexitybot.json": ("https://www.perplexity.ai/perplexitybot.json", ("PerplexityBot",)),
+    "perplexity-user.json": ("https://www.perplexity.ai/perplexity-user.json", ("Perplexity-User",)),
+    "bingbot.json": ("https://www.bing.com/toolbox/bingbot.json", ("Bingbot",)),
+}
+CRAWLER_RANGES_MAX_BYTES: int = 2_000_000
+
+# ─── geo fidelity: does a cited page carry the words of the claim next to its link ───
+FIDELITY_MAX_SOURCES: int = 10
+FIDELITY_MAX_CLAIMS: int = 40
+FIDELITY_MIN_CLAIM_WORDS: int = 5
+FIDELITY_MAX_ANSWER_CHARS: int = 20_000

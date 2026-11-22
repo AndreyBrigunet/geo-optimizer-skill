@@ -168,7 +168,16 @@ def format_audit_json(result: AuditResult) -> str:
             "cta_count": result.negative_signals.cta_count,
             "has_popup_signals": result.negative_signals.has_popup_signals,
             "is_thin_content": result.negative_signals.is_thin_content,
+            # Empty/placeholder hrefs — no request was made to any target
+            "empty_links_count": result.negative_signals.empty_links_count,
+            "has_empty_links": result.negative_signals.has_empty_links,
+            # Verified broken targets — null means "not verified" (no --check-links),
+            # which is deliberately not the same as 0
             "broken_links_count": result.negative_signals.broken_links_count,
+            "has_broken_links": result.negative_signals.has_broken_links,
+            "broken_link_samples": result.negative_signals.broken_link_samples,
+            "links_checked_count": result.negative_signals.links_checked_count,
+            "links_check_truncated": result.negative_signals.links_check_truncated,
             "has_keyword_stuffing": result.negative_signals.has_keyword_stuffing,
             "has_author_signal": result.negative_signals.has_author_signal,
             "boilerplate_ratio": result.negative_signals.boilerplate_ratio,
@@ -235,6 +244,9 @@ def format_audit_json(result: AuditResult) -> str:
     if result.audit_duration_ms is not None:
         data["audit_duration_ms"] = result.audit_duration_ms
 
+    # Rubric v6 only: v1 to v5 keep exactly the keys they had.
+    if result.access_gate.status != "not_evaluated":
+        data["access_gate"] = asdict(result.access_gate)
     return json.dumps(data, indent=2)
 
 
@@ -619,6 +631,14 @@ def format_audit_text(result: AuditResult) -> str:
         "critical": "❌ CRITICAL — Core signals for AI search are missing",
     }
     lines.append(f"\n  {band_labels.get(result.band, result.band)}")
+    gate = getattr(result, "access_gate", None)
+    if gate is not None and gate.status == "blocked":
+        capped = f"; score capped at {result.score} (was {gate.score_before_cap})" if gate.score_before_cap else ""
+        lines.append(f"\n  ⛔ ACCESS GATE: BLOCKED{capped}")
+        lines.extend(f"     - {reason}" for reason in gate.reasons)
+    elif gate is not None and gate.status == "warn":
+        lines.append("\n  ⚠️  ACCESS GATE: warnings")
+        lines.extend(f"     - {warning}" for warning in gate.warnings)
     # Fix #442: generazione dinamica delle bande da SCORE_BANDS (non hardcoded)
     _band_order = ["critical", "foundation", "good", "excellent"]
     _band_parts = [f"{SCORE_BANDS[b][0]}–{SCORE_BANDS[b][1]} = {b}" for b in _band_order if b in SCORE_BANDS]

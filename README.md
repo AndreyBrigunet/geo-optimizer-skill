@@ -33,7 +33,7 @@ uvx --from geo-optimizer-skill geo audit --url https://yoursite.com
 
 <img src="assets/tui-audit.svg" alt="geo audit terminal dashboard on geoready.dev: 94/100 Excellent, nine rubric v2 categories with per-category scores, extra checks and top fixes" width="800"/>
 
-[Quick Start](#quick-start) · [Free web audit, no account](https://geoready.dev/?utm_source=github&utm_medium=readme&utm_campaign=nav) · [Docs](https://geoready.dev/docs/) · [The book](#the-book-behind-the-engine-ai-search-engineering) · [Changelog](CHANGELOG.md)
+[Quick Start](#quick-start) · [Free web audit, no account](https://geoready.dev/?utm_source=github&utm_medium=readme&utm_campaign=nav) · [Docs](https://geoready.dev/docs/?utm_source=github&utm_medium=readme&utm_campaign=nav-docs) · [The book](#the-book-behind-the-engine-ai-search-engineering) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -45,7 +45,7 @@ uvx --from geo-optimizer-skill geo audit --url https://yoursite.com
 
 *Also called GEO, AI SEO, or LLM SEO — same problem: an answer engine gives one response and cites a handful of sources. Ranking on Google does not make you one of them. Being reachable, parseable and quotable are conditions for being cited, not a promise of it.*
 
-**16 CLI commands** · **9 scoring categories** · **27 AI crawlers checked** · **47 content checks** · **12 MCP tools** · **8 output formats** · **2,000+ tests**
+**20 CLI commands** · **9 scoring categories** · **27 AI crawlers checked** · **47 content checks** · **12 MCP tools** · **8 output formats** · **2,000+ tests**
 
 ### What a real audit looks like
 
@@ -123,7 +123,7 @@ geo citations --brand "Acme" --domain acme.com         # does AI cite you? (brin
 ```
 
 <details>
-<summary><b>All 16 commands</b></summary>
+<summary><b>All 20 commands</b></summary>
 
 ```bash
 # Audit a full sitemap and surface the weakest pages first
@@ -144,7 +144,7 @@ geo monitor --domain yoursite.com
 
 # Ask real AI engines whether your brand is mentioned and your domain cited.
 # AI answers vary run to run — sample each query 5x for a confidence interval.
-geo citations --brand "YourBrand" --domain yoursite.com --topic "your product category" --runs 5
+geo citations --brand "YourBrand" --domain yoursite.com --topic "your product category"  # 8 samples per query by default; --runs 1 for one cheap sample
 
 # Save or query archived AI answer snapshots, and score citation quality in one
 geo snapshots --query "best GEO tool" --from 2026-03-01 --to 2026-03-30
@@ -167,6 +167,10 @@ geo authority --sitemap https://yoursite.com/sitemap.xml   # topical authority: 
 geo logs --file access.log                                  # AI crawler activity from server logs
 geo access --url https://yoursite.com                       # browser vs AI-bot access simulation
 geo perception --url https://yoursite.com                   # what an AI would extract from the page
+geo align --url https://yoursite.com --prompts prompts.txt  # how much of each prompt the page text covers (lexical, no LLM)
+geo lint --url https://yoursite.com                         # statistics without a source, promises without a caveat (heuristics)
+geo fanout --url https://yoursite.com --topic "your product"  # price, comparison, reviews, how-to: which follow-ups the page covers
+geo fidelity --answer answer.txt --source https://cited.example/page  # does each cited page carry the words of the sentence it supports
 ```
 
 Guides for most commands live in [`docs/`](docs/). Provider setup for `geo citations` (Perplexity, OpenAI, Anthropic, Groq, Gemini, MiniMax, DeepSeek, and SerpBase for the real Google SERP + AI Overview): [docs/llm-providers.md](docs/llm-providers.md).
@@ -191,12 +195,12 @@ Same engine everywhere: the platform adds what a local CLI cannot — server-sid
 <details>
 <summary><b>Open source vs hosted — the full comparison</b></summary>
 
-| | GEO Optimizer (this repo) | [geoready.dev](https://geoready.dev) Free | GeoReady Pro / Agency |
+| | GEO Optimizer (this repo) | [geoready.dev](https://geoready.dev/?utm_source=github&utm_medium=readme&utm_campaign=comparison-head) Free | GeoReady Pro / Agency |
 |---|---|---|---|
 | **Access** | MIT, runs locally | Web audit, no account | [Self-serve sign-up](https://app.geoready.dev/signup/?utm_source=github&utm_medium=readme&utm_campaign=comparison) |
 | **Best for** | Developers, CI/CD, automation | Quick checks, SEO specialists | Ongoing clients, multi-site portfolios |
-| **What you get** | Full engine, JSON output, all 16 commands | Single-URL score, [free tools](https://geoready.dev/tools/llms-txt-generator/) | Monitoring, score history, regression alerts, agency reporting |
-| **Price** | Free forever | Free forever | From $19/month — [pricing](https://geoready.dev/pricing/) |
+| **What you get** | Full engine, JSON output, all 20 commands | Single-URL score, [free tools](https://geoready.dev/tools/llms-txt-generator/?utm_source=github&utm_medium=readme&utm_campaign=comparison-tools) | Monitoring, score history, regression alerts, agency reporting |
+| **Price** | Free forever | Free forever | From $19/month — [pricing](https://geoready.dev/pricing/?utm_source=github&utm_medium=readme&utm_campaign=comparison-pricing) |
 
 </details>
 
@@ -210,7 +214,7 @@ Same engine everywhere: the platform adds what a local CLI cannot — server-sid
 
 Two honest caveats, both built into the tool:
 
-- **Answers are not deterministic.** The same question can cite different sources on each run. `--runs 5` samples every query five times and reports a confidence interval instead of a single yes/no.
+- **Answers are not deterministic.** The same question can cite different sources on each run. By default every query is sampled eight times and the report carries a confidence interval instead of a single yes/no; `--runs 1` asks once and costs an eighth.
 - **Not every API shows sources.** Perplexity Sonar returns the real source URLs. OpenAI, Anthropic, and Groq only reveal what the model already knows about your brand. Google AI Overviews is a SERP feature, not a model, so `--provider serpbase` observes the real Google results page instead.
 
 ---
@@ -229,7 +233,7 @@ Two honest caveats, both built into the tool:
 | **Signals** | /6 | `<html lang>`, RSS/Atom feed, valid freshness |
 | **AI Discovery** | /3 | `ai.txt`, `summary.json`, and markdown negotiation |
 
-**Score bands:** 86–100 Excellent · 68–85 Good · 36–67 Foundation · 0–35 Critical. Rubric v2 is the default; use `geo audit --score-version 1` for legacy v1 comparisons, `--score-version 3` for the opt-in rubric that scores a missing robots.txt as full access, and `--score-version 4` for v3 plus schema points that apply by page type. Every weight is in [`models/config.py`](src/geo_optimizer/models/config.py). Full rubric: [docs/scoring-rubric.md](docs/scoring-rubric.md).
+**Score bands:** 86–100 Excellent · 68–85 Good · 36–67 Foundation · 0–35 Critical. Rubric v2 is the default; use `geo audit --score-version 1` for legacy v1 comparisons, `--score-version 3` for the opt-in rubric that scores a missing robots.txt as full access, `--score-version 4` for v3 plus schema points that apply by page type, `--score-version 5` for v4 plus a robots check judged on the audited page and a stricter schema visibility check, and `--score-version 6` for v5 plus an access gate that caps the score of a page AI crawlers cannot read. Every weight is in [`models/config.py`](src/geo_optimizer/models/config.py). Full rubric: [docs/scoring-rubric.md](docs/scoring-rubric.md).
 
 <details>
 <summary><b>Beyond the score: 10 more checks</b></summary>
@@ -238,7 +242,7 @@ Two honest caveats, both built into the tool:
 
 | Check | What it detects |
 |-------|-----------------|
-| **Negative Signals** | 8 anti-citation signals: CTA overload, popups, thin content, keyword stuffing, missing author, boilerplate ratio |
+| **Negative Signals** | 8 anti-citation signals: CTA overload, popups, thin content, empty/placeholder links, keyword stuffing, missing author, boilerplate ratio (`--check-links` also verifies that internal link targets resolve) |
 | **CDN Crawler Access** | Does Cloudflare/Akamai/Vercel block GPTBot, ClaudeBot, PerplexityBot? |
 | **JS Rendering** | Is content accessible without JavaScript? SPA framework detection |
 | **Prompt Injection Detection** | 8 manipulation patterns: hidden text, invisible Unicode, LLM instructions, HTML comment injection, monochrome text, micro-font, data-attr injection, aria-hidden abuse |
@@ -281,7 +285,7 @@ Treat AI visibility like test coverage. The GitHub Action scores your site, fail
 
 ```yaml
 # .github/workflows/geo.yml
-- uses: Auriti-Labs/geo-optimizer-skill@v4.23.0
+- uses: Auriti-Labs/geo-optimizer-skill@v4.26.0
   with:
     url: https://yoursite.com
     min-score: 70        # fail the build below 70
@@ -311,7 +315,7 @@ Then ask: *"audit my site and fix what's missing."*
 |-------|--------------|---------------|
 | MCP server (`geo-mcp`) | Audits, content citability, crawler access, schema, comparison and fixes. It does not query answer engines, so it cannot tell you whether a live answer cites you. | Nothing beyond the install |
 | CLI `geo citations` | Sends questions to answer engines and reports mentions and cited sources. | Your own provider API key; the provider bills you |
-| [GeoReady](https://geoready.dev) (hosted service, separate from this package) | Scheduled monitoring, score history, alerts and several domains in one account. | An account |
+| [GeoReady](https://geoready.dev/?utm_source=github&utm_medium=readme&utm_campaign=limits) (hosted service, separate from this package) | Scheduled monitoring, score history, alerts and several domains in one account. | An account |
 
 #### Claude Code plugin
 
@@ -413,7 +417,7 @@ It treats GEO as an engineering discipline rather than a collection of tricks, o
 
 It covers how answer engines discover and use web content — keeping documented behaviour separate from research findings and inference — auditing crawler access, rendering, and entity signals, engineering content for extraction without "AI-friendly" formulas, and operational GEO workflows for teams and agencies. It is written for developers, technical SEOs, consultants, agencies, product teams, and site owners who want to know what can actually be measured, implemented, and defended in AI search — no guarantees, no invented ranking factors, no hype presented as fact. Full stage-by-stage map of the book against the engine:
 
-[**Paperback on Amazon**](https://www.amazon.it/dp/B0HJGLW5NP) · [**Kindle edition**](https://www.amazon.it/dp/B0H8K319JM) · [Book page](https://geoready.dev/book/) · [Free 160-page GEO Readiness Manual](https://geoready.dev/geo-readiness-manual/?utm_source=github&utm_medium=readme&utm_campaign=book)
+[**Paperback on Amazon**](https://www.amazon.it/dp/B0HJGLW5NP) · [**Kindle edition**](https://www.amazon.it/dp/B0H8K319JM) · [Book page](https://geoready.dev/book/?utm_source=github&utm_medium=readme&utm_campaign=book-page) · [Free 160-page GEO Readiness Manual](https://geoready.dev/geo-readiness-manual/?utm_source=github&utm_medium=readme&utm_campaign=book)
 
 ---
 
@@ -479,7 +483,7 @@ Yes. *AI Search Engineering: A Technical Guide to Generative Engine Optimization
 
 ## Roadmap
 
-Focused release waves, not noisy patches: 100 releases since February 2026, currently **v4.23.0**. Next up is the v5.0 cycle — signal architecture, retrieval surface analysis, and scoring recalibration. Calendar and direction: [docs/ROADMAP.md](docs/ROADMAP.md).
+Focused release waves, not noisy patches: 103 releases since February 2026, currently **v4.26.0**. Next up is the v5.0 cycle — signal architecture, retrieval surface analysis, and scoring recalibration. Calendar and direction: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 

@@ -7,10 +7,40 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · [SemVer](https://semv
 
 ## [Unreleased]
 
-### Added
-- `research/calibration-2026-10/scripts/`: the sampling, audit, query, export and analysis scripts of the October 2026 calibration study, without server paths or keys. The export step that wrote `results.csv` was rewritten and reproduces the published table row for row. The raw data with domains stays private.
+## [4.26.0] — 2026-11-21
 
 ### Changed
+- `geo citations` samples each query 8 times by default (it was once), so the report carries a 95% confidence interval. This multiplies the API calls of a run by 8: pass `--runs 1` for the old single, cheap sample. `--provider serpbase` is unaffected (it ignores `--runs`).
+
+### Added
+- `geo fidelity --answer FILE --source URL`: checks each sentence of an AI answer against the pages it cites. Lexical, no language model: the share of the sentence's words and figures found on the best cited page, with the words and figures found on none. It does not decide whether a claim is true.
+
+## [4.25.0] — 2026-11-21
+
+### Added
+- `geo logs --ip-ranges DIR` and `--fetch-ip-ranges`: each crawler visit that claims a bot name is checked by its source address against the ranges the vendor publishes (OpenAI GPTBot, OAI-SearchBot and ChatGPT-User; Google Googlebot; Perplexity PerplexityBot and Perplexity-User; Microsoft Bingbot). The report gives verified, outside the ranges and no-address counts per bot, and shows a bot with no published ranges as unverifiable. The log parser now keeps the client address. Without these options the output is unchanged. It is an address check, not an RFC 9421 signature check, which access logs cannot support; "outside the ranges" means a spoofed name or an address the vendor has not listed.
+- Rubric v6, opt-in with `--score-version 6` (the default stays v2): v5's weights plus an access gate. A page that AI crawlers cannot read (an answer other than HTTP 200 or 203, which already stops the audit at score 0 and is now named in the gate; a CDN blocking every AI crawler tested, `X-Robots-Tag: noindex`, every citation bot disallowed in robots.txt, or an empty application shell) is capped at 67, the top of the Foundation band; some restrictions only warn and never lower the score. The result has an `access_gate` field (`not_evaluated` before v6); the CLI JSON carries it only for v6, so v1 to v5 keep exactly their keys. v1 to v5 numbers do not change.
+- `geo fanout --url URL --topic TOPIC`: which usual commercial follow-up questions a page speaks to. The topic is expanded with fixed templates into seven families (price, comparison, reviews, how to, fit, trust, free options); each query is scored on the words the template adds, only in a surface that also speaks of the topic, with the lexical measure of `geo align`. A hand-written checklist, not what an engine issues; no language model.
+- `geo lint --url URL`: deterministic epistemic lint of a page's claims (English and Italian). It lists a statistic with no source, date or sample beside it, a badge or superlative with no link, the same block repeated or a block that is only a long keyword list, and an absolute promise with no qualifier; sentences that ask, deny or soften the promise are not counted. A finding is a question, not a verdict; nothing is scored and no language model is used. Patterns and thresholds are constants in `models/config.py`. Text in `pre`, `code`, `kbd` and `samp` is not read, and the statistic pattern and the block search are linear on hostile pages. Prices, fees, rates and discounts are not read as outcome claims, and only a paragraph repeated five times counts as repetition (cards, table cells and list items repeat by design).
+
+### Changed
+- `geo citations` says which surface the answers come from: a `surface` field (`"api"`) in the JSON and a line in the text report, because a provider API can answer differently from the chat interface people use.
+
+### Fixed
+- The CDN check no longer takes an ordinary page for a challenge page. The generic words "captcha", "blocked", "forbidden" and "access denied" in the first 5000 characters now count only when the page was not delivered (not HTTP 200, or 70% to 150% of the browser's length at 200); phrases specific to a challenge ("just a moment", "checking your browser", "challenge-platform", "cf-browser-verification", "ray id", "bot detection") still count whatever the size. Measured on en.wikipedia.org: GPTBot, OAI-SearchBot, PerplexityBot and Claude-SearchBot received HTTP 200 and the same 490 KB as the browser, the only indicator was "captcha", and the audit reported `block_pattern: blanket` and the recommendation that the CDN blocks AI crawlers. This changes `block_pattern`, `bot_blocks`, the CDN recommendation and `geo access` for every rubric, never the score. Googlebot and Applebot are still reported when the site answers them 403: that is the site refusing a spoofed crawler name, which the check cannot tell from a block. A challenge page of the same size as the real page that carries only generic words is not detected.
+
+## [4.24.0] — 2026-11-20
+
+### Added
+- `geo align --url URL --prompts FILE` (or `--prompt TEXT`): deterministic prompt-to-content alignment. For each prompt, the share of its terms found together in one surface of the page (title, h1, meta description, a heading, a passage), weighted by prominence, with the terms that appear nowhere on the page listed. A Search Console or Bing CSV export with a query column is accepted. Lexical, offline once the page is fetched, no language model; it is a measure of your content against your own list, not what an AI system answers. The weights and band thresholds are constants in `models/config.py`.
+- Rubric v5 (opt-in with `--score-version 5`; the default stays v2): v4 plus a robots check judged on the audited page with RFC 9309 wildcards (`*`, `$`), and a schema visibility point given only when every checkable schema is visible (names, headlines, FAQPage questions, product prices). Scores of v1 to v4 do not change. `classify_bot` takes optional `page_path` and `wildcards`; their defaults keep the root-only reading.
+- `research/calibration-2026-10/scripts/`: the sampling, audit, query, export and analysis scripts of the October 2026 calibration study, without server paths or keys. The export step that wrote `results.csv` was rewritten and reproduces the published table row for row. The raw data with domains stays private.
+- `geo audit --check-links`: opt-in check of internal link targets that answer 404 or 410. It goes through `fetch_url()` (anti-SSRF validation and DNS pinning), with its own timeout and a cap on the number of requests; the report states the scope, so a run stopped by the cap never reads as complete. Without the flag no link request is made.
+- Negative signals: `empty_links_count`, the number of placeholder hrefs (`""`, `#`, `javascript:void(0)`), reported on every audit with zero HTTP requests.
+- MCP server: `geo_audit` receipt includes `failed_fetches` and marks fetch stage as failed when auxiliary fetches (`robots.txt`, `llms.txt`, AI discovery endpoints) fail, return 429 or 5xx server errors, while still returning computed audit score and keeping `terminal_error` as `None` (#557).
+
+### Changed
+- Negative signals no longer call placeholder hrefs "broken links": `broken_links_count` and `has_broken_links` are `None` (JSON `null`, "not checked" in the card) unless `--check-links` ran, because "not verified" is not "none found". An audit without the flag scores exactly as before. README, docs and the manifesto no longer claim a broken-link check that was never made. Cached payloads written before this change are read back as placeholder-href counts, with the broken-link fields unverified.
 - MCP server: `geo_audit` receipt normalizes `terminal_error` to a stable set of error codes (`timeout`, `connection_failed`, `http_error`, `too_large`, `unsafe_url`, `invalid_argument`, `internal`) instead of arbitrary exception or HTTP error strings (#557).
 - The website (`frontend/`, the Sanity scheduled-publish workflow, its SEO regression test and the `frontend-unit` CI job) moved to its own repository, Auriti-Labs/geoready-site. `Dockerfile.web` now builds the engine only; the site image installs this engine from PyPI at a pinned version. `integrations/astro-geoready` stays here for people who use it from the README.
 

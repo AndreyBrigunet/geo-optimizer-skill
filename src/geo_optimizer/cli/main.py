@@ -39,14 +39,18 @@ def cli(lang):
 
 # Import and register subcommands
 from geo_optimizer.cli.access_cmd import access  # noqa: E402
+from geo_optimizer.cli.align_cmd import align  # noqa: E402
 from geo_optimizer.cli.audit_cmd import audit  # noqa: E402
 from geo_optimizer.cli.authority_cmd import authority  # noqa: E402
 from geo_optimizer.cli.citations_cmd import citations  # noqa: E402
 from geo_optimizer.cli.coherence_cmd import coherence  # noqa: E402
 from geo_optimizer.cli.diff_cmd import diff  # noqa: E402
 from geo_optimizer.cli.drift_cmd import drift  # noqa: E402
+from geo_optimizer.cli.fanout_cmd import fanout  # noqa: E402
+from geo_optimizer.cli.fidelity_cmd import fidelity  # noqa: E402
 from geo_optimizer.cli.fix_cmd import fix  # noqa: E402
 from geo_optimizer.cli.history_cmd import history  # noqa: E402
+from geo_optimizer.cli.lint_cmd import lint  # noqa: E402
 from geo_optimizer.cli.llms_cmd import llms  # noqa: E402
 from geo_optimizer.cli.logs_cmd import logs  # noqa: E402
 from geo_optimizer.cli.monitor_cmd import monitor  # noqa: E402
@@ -56,14 +60,18 @@ from geo_optimizer.cli.snapshots_cmd import snapshots  # noqa: E402
 from geo_optimizer.cli.track_cmd import track  # noqa: E402
 
 cli.add_command(access)
+cli.add_command(align)
 cli.add_command(audit)
 cli.add_command(authority)
 cli.add_command(citations)
 cli.add_command(coherence)
 cli.add_command(diff)
 cli.add_command(drift)
+cli.add_command(fanout)
+cli.add_command(fidelity)
 cli.add_command(fix)
 cli.add_command(history)
+cli.add_command(lint)
 cli.add_command(llms)
 cli.add_command(logs)
 cli.add_command(monitor)
