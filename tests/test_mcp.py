@@ -154,7 +154,7 @@ class TestGeoAuditTool:
     def test_audit_include_receipt_enabled(self, mock_audit):
         """geo_audit includes receipt with stages and metrics when requested (#557)."""
 
-        def _fake_run(url, score_version=2, on_step=None):
+        def _fake_run(url, score_version=2, on_step=None, load_plugins=True):
             if on_step:
                 on_step("Fetching page, robots.txt, llms.txt and AI files")
                 on_step("Analyzing schema, meta tags and content")
@@ -183,7 +183,7 @@ class TestGeoAuditTool:
         [
             ("Connection failed", 0, "connection_failed"),
             ("HTTP 403", 403, "http_error"),
-            ("Timeout (10s) dopo retry esponenziale", 0, "timeout"),
+            ("Timeout (10s) after exponential retry", 0, "timeout"),
             ("Response too large: 12000000 bytes (max: 5000000)", 0, "too_large"),
         ],
     )
@@ -192,7 +192,7 @@ class TestGeoAuditTool:
         """An unreachable or erroring homepage fails the fetch stage with a normalized code (#557)."""
         from geo_optimizer.models.config import AUDIT_STEPS
 
-        def _early_return(url, score_version=2, on_step=None):
+        def _early_return(url, score_version=2, on_step=None, load_plugins=True):
             if on_step:
                 on_step(AUDIT_STEPS[0])
             res = _mock_audit_result()
@@ -234,7 +234,7 @@ class TestGeoAuditTool:
         """
         from geo_optimizer.models.config import AUDIT_STEPS
 
-        def _raising_run(url, score_version=2, on_step=None):
+        def _raising_run(url, score_version=2, on_step=None, load_plugins=True):
             if on_step:
                 on_step(AUDIT_STEPS[0])
                 on_step(AUDIT_STEPS[1])
@@ -257,7 +257,7 @@ class TestGeoAuditTool:
         [
             (None, None),
             ("", None),
-            ("Timeout (10s) dopo retry esponenziale", "timeout"),
+            ("Timeout (10s) after exponential retry", "timeout"),
             ("Connection failed", "connection_failed"),
             ("HTTP 500", "http_error"),
             ("Too many redirects (max: 5)", "http_error"),
@@ -301,7 +301,7 @@ class TestGeoAuditTool:
 
         def _fake_fetch(url, *args, **kwargs):
             if "robots.txt" in url:
-                return None, "Timeout (10s) dopo retry esponenziale"
+                return None, "Timeout (10s) after exponential retry"
             mock_resp = MagicMock()
             mock_resp.status_code = 200
             mock_resp.text = "<html><head><title>Test</title></head><body>Hello world</body></html>"
@@ -430,7 +430,7 @@ class TestGeoAuditTool:
         mock_200 = MagicMock(status_code=200)
 
         fetches = [
-            ("robots.txt", None, "Timeout (10s) dopo retry"),
+            ("robots.txt", None, "Timeout (10s) after retry"),
             ("llms.txt", mock_500, None),
             ("llms-full.txt", mock_404, None),
             (".well-known/ai.txt", mock_429, None),

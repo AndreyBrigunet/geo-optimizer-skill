@@ -57,6 +57,60 @@ jobs:
           bash -n install.sh
           bash -n update.sh
 
+  node:
+    name: Test Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '24']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Test the JS core (shared conformance cases)
+        run: npm test
+        working-directory: integrations/core
+
+      - name: Test astro-geoready
+        run: npm test
+        working-directory: integrations/astro-geoready
+
+      - name: Check the astro-geoready package contents
+        run: npm pack --dry-run
+        working-directory: integrations/astro-geoready
+
+      - name: Check the geo-core package contents
+        run: |
+          npm pack --dry-run --json > pack.json
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const [pack] = Object.values(JSON.parse(readFileSync("pack.json", "utf8")));
+            const actual = pack.files.map((f) => f.path).sort();
+            const expected = [
+              "README.md", "package.json",
+              "src/html.js", "src/index.js", "src/robots.js", "src/rules.js", "src/sitemap.js",
+            ];
+            const missing = expected.filter((f) => !actual.includes(f));
+            const unexpected = actual.filter((f) => !expected.includes(f) && !/^src\/[a-z-]+\.js$/.test(f));
+            if (missing.length || unexpected.length) {
+              console.error("geo-core tarball mismatch", { missing, unexpected });
+              process.exit(1);
+            }
+          '
+          rm pack.json
+        working-directory: integrations/core
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

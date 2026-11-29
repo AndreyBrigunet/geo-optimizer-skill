@@ -1,22 +1,22 @@
-# JSON Contract v1 — GEO Optimizer Web API
+# JSON Contract v1 — GEO Optimizer Web API and CLI
 
 ## Overview
 
-The `POST /api/audit` and `GET /api/audit` endpoints return a stable JSON contract versioned via `schema_version`.
+The `POST /api/audit` and `GET /api/audit` endpoints, and `geo audit --format json`, return a stable JSON contract versioned via `schema_version`. The web API and the CLI share one version number (`JSON_SCHEMA_VERSION` in `geo_optimizer/models/config.py`).
 
 **Current version:** `1`
 
-Consumers must handle `schema_version` being absent (pre-v1 responses) by treating it as `0`.
+Consumers must handle `schema_version` being absent (pre-v1 responses, and CLI output before the release that added it) by treating it as `0`.
 
 ## Top-level keys
 
 | Key | Type | Notes |
 |-----|------|-------|
-| `schema_version` | `int` | `1` — added in v4.11 |
+| `schema_version` | `int` | `1` — added to the web API in v4.11 and to `geo audit --format json` in v4.31.0 |
 | `url` | `string` | Audited URL |
 | `timestamp` | `string` | ISO 8601 UTC |
 | `score` | `int` | 0–100 |
-| `score_version` | `int` | Scoring rubric version; `2` by default, `3` for the opt-in robots-as-access rubric, `4` for v3 plus schema by page type, `1` for legacy audits |
+| `score_version` | `int` | Scoring rubric version; `5` by default (`2` until 4.26.0), `3` for the opt-in robots-as-access rubric, `4` for v3 plus schema by page type, `1` for legacy audits |
 | `score_max` | `object` | Per-category maxima for the selected score version |
 | `band` | `string` | `critical` \| `foundation` \| `good` \| `excellent` |
 | `score_breakdown` | `object` | Per-category scores (see below) |
@@ -54,6 +54,23 @@ Always present with 9 categories in v2 (value `0` if audit not run):
 | `ai_discovery` | 3 |
 
 The `google_ai` object contains `points`, `max_points`, and `checks`. Each check has `id`, `status` (`pass`, `warn`, `fail`, or `manual`), `points`, `max_points`, `evidence`, `source_url`, and `evidence_level`.
+
+## Fields of the CLI JSON (`geo audit --format json`)
+
+The CLI JSON is not the web API contract above. It shares most keys (`schema_version`, `url`, `timestamp`, `score`, `band`, `score_version`, `score_max`, `score_breakdown`, `recommendations`, `recommendations_by_category`, `http_status`, `page_size`, `error`, `google_ai`, `checks`), and it carries the fields below. `schema_version` has the same value and meaning as in the web API: an adapter pins it to detect a breaking change of the contract, and pins `score_version` separately for the rubric. It covers the single-URL output only: `geo audit --sitemap --format json` (batch) and the other commands' JSON do not carry it. `geo track --format json` embeds the audit object, so it appears under its `audit` key. These fields were checked against the engine at 4.23.0.
+
+| Key | Type | Notes |
+|-----|------|-------|
+| `run_timestamp` | `string` | ISO 8601 UTC time of the run. Same value as `timestamp`; named explicitly for consumers that store results over time. Not a field of the stored `AuditResult` dataclass, so it is absent from stored result JSON |
+| `bot_blocks` | `array` | One entry per blocked AI bot: `{"bot": "GPTBot", "mechanism": "robots_txt" \| "http" \| "both"}`. `robots_txt`: a `Disallow` in robots.txt only; `http`: refused by the HTTP check only; `both`: blocked by each. Bots allowed by both are not listed. Empty when nothing is blocked. Since 4.20.0 |
+| `cdn_check` | `object` | Present only when the HTTP check ran. `checked`, `browser_status`, `browser_content_length`, `bot_results` (per bot: `bot`, `status`, `content_length`, `blocked`, `challenge_detected`), `any_blocked`, `block_pattern`, `cdn_detected`, `cdn_headers`, `error` |
+| `cdn_check.block_pattern` | `string` | Site-level pattern over GPTBot, OAI-SearchBot, PerplexityBot and Claude-SearchBot: `none` (all pass), `targeted` (some blocked), `blanket` (all four blocked); `""` when not checked. Since 4.20.0 |
+| `checks.robots_txt.details.status_code` | `int` | HTTP status of the robots.txt fetch; `0` means no response (timeout, DNS or TLS failure). Since 4.22.0. A 4xx other than 429 is a missing robots.txt (crawlers may fetch everything, RFC 9309); a 5xx, 429 or no response means the rules could not be read. Rubric v3 and v4 score these cases differently |
+| `checks.schema_jsonld.details.has_visible_faq` | `bool` | The page shows at least two question headings or accordion summaries. Used by rubric v4 to decide whether FAQPage markup applies. Since 4.23.0 |
+
+`score_breakdown` keys and the meaning of `score_max` depend on `score_version` (1, 2, 3 or 4). Rubrics 3 and 4 have the same categories and maxima as 2; only the robots rules (3 and 4) and the schema applicability rule (4) differ, so scores from different `score_version` values are not comparable. The score measures readiness signals at one point in time; it is not a prediction of what an AI engine will answer.
+
+Whether the web API returns `bot_blocks` and `run_timestamp` is not covered by the v1 contract above: it was not verified.
 
 ## `recommendations_by_category`
 
@@ -142,3 +159,15 @@ Added in v1 for platform consumers (analytics dashboard, gate service):
 - **analytics_dashboard** — reads `checks.robots_citation_ok`, `checks.llms_found`, `checks.llms_full` for percentage metrics
 - **gate_service** — reads `checks` sub-keys via `CATEGORY_KEY_MAP` to filter locked categories
 - **geoready-platform** — reads all top-level keys via `json.loads(result_json).get(key, default)`
+
+## `geo citations` JSON (`source_observation_status`)
+
+`source_observation_status` says whether the check could observe the sources of the answers:
+
+| Value | Meaning | `answers_without_sources` / `no_citation_answer_rate` |
+|-------|---------|-------------------------------------------------------|
+| `observed` | Perplexity Sonar returned at least one valid answer | numbers; the rate is over the valid answers (failed calls are not "answers without sources") |
+| `not_supported` | the path or provider does not expose sources (Google SERP, or an LLM other than Perplexity), or the check did not run | `null` |
+| `error` | an LLM provider was queried and every call failed | `null` |
+
+Readers must treat the two fields as nullable. `source_observation_status` is additive; the other keys are unchanged.

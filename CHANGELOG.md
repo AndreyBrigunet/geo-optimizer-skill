@@ -7,6 +7,134 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · [SemVer](https://semv
 
 ## [Unreleased]
 
+---
+
+## [4.31.0] — 2026-11-27
+
+### Fixed
+- `GET /ai/faq.json` in `geo-web` said the score is calculated "across 9 rubric v2 categories" and that the toolkit scores "based on 47 research-backed methods". It now names rubric v5 as the default (v2 has the same maxima) and says the toolkit audits how ready a site is for AI answer engines; only 9 of the 47 content checks come from a controlled study. The docs index (and its copy bundled with `geo-web`) says nine categories, rubric v5 by default.
+- `.github/actions/geo-audit` now uploads SARIF with `github/codeql-action/upload-sarif@v4`, like the root action.
+- Dependabot also watches `.github/actions/geo-audit` for github-actions updates.
+- `geo-audit-example.yml` reads the `report-path` output (the root action has no `report` output), so the step summary and the artifact upload get the report path.
+- `src/geo_optimizer/web/docs/ci-cd.md` now says Python 3.10+, matching `docs/ci-cd.md` and `requires-python`.
+- Both composite Actions fail when the audit is not valid, with or without a threshold: a failed CLI, a missing or unparsable report, an `error` field, or a score that is missing, boolean, not finite or outside 0-100 now stops the step instead of defaulting to a score of 0. The band is restricted to a safe token before it is written to the step output.
+- `robots.txt`: a `Sitemap`, `Host` or unknown record between two `User-agent` lines no longer splits the group, in the Python engine and in the JS core (RFC 9309). Before, the first agent got no rules and could be reported as allowed.
+- `@auriti-labs/geo-core` (private): robots rules are evaluated against the page path including its query string; `lastmod` offsets such as `+99:99` and `+01:60` are rejected; a `<meta name="robots">` written inside a `<script>`, `<style>`, `<template>`, `<textarea>` or `<title>` is no longer read as a directive.
+- `@auriti-labs/geo-core` (private): an empty or whitespace-only `ld+json` script is skipped by the page-level check, as in the Python engine (divergence D2 closed); the divergence register now lists the `<template>` case as D6.
+- `@auriti-labs/geo-core` (private): the 500 KiB robots.txt limit counts UTF-8 bytes and cuts the bytes (a split character becomes U+FFFD), as the Python engine does, instead of counting UTF-16 units; conformance cases cover multibyte text around the limit.
+- `@auriti-labs/geo-core` (private): robots.txt drops every leading BOM (U+FEFF) before the byte limit, as the Python engine does, instead of only the first; conformance cases cover a single BOM, a double BOM and 200000 BOMs ahead of a rule (they would otherwise eat the limit).
+
+### Changed
+- `publish.yml` pins every third-party Action to a full commit SHA (with the tag kept as a comment); Dependabot keeps the pins up to date. `pypa/gh-action-pypi-publish` is pinned to the current commit of its moving `release/v1` branch (v1.14.3).
+- Both composite Actions validate the audit through one shared script, `scripts/action_audit.py`, instead of two inline copies: the score and band extraction from the JSON report and the threshold comparison. Inputs, outputs, step messages and the Job Summary are unchanged, and so is each Action's behaviour on a valid, invalid or stale report.
+- `conformance/`: both runners now fail on a missing rule file, a file with no cases, a case with a missing, empty or unknown `engines` value, and fewer cases run than declared. New JSON-LD page cases go through each engine's real extraction path, and five known Python/JS divergences (NaN/Infinity, empty blocks, `type` matching, comments in scripts, oversized blocks) are recorded in `conformance/README.md`. `integrations/core/README.md` documents the public contract of the private JS core and why a canonical pointing elsewhere stays a `warn`.
+
+- `geo citations` adds `source_observation_status` (`observed` | `not_supported` | `error`) to the JSON result and the web API. Only Perplexity Sonar returns the sources it used, so for every other LLM provider the status is `not_supported` too. Compatibility: on the SERP path and for providers that return no sources (`not_supported`), and when every LLM call failed (`error`), `answers_without_sources` and `no_citation_answer_rate` are now `null` instead of `0`/`0.0`, which read as "every answer had sources". The key names are unchanged and the measured values on the LLM path do not move; readers that do arithmetic on the two keys must handle `null`.
+
+- The llms.txt recommendation and the text, CI and MCP docs no longer claim that llms.txt is essential for or improves AI indexing: it now reads "Publish an optional /llms.txt guide for compatible tools". The README benchmark states that historical v1/v2 scores are not directly comparable with a rubric v5 score. No score, rubric or recommendation count changes.
+- `@auriti-labs/geo-core` (private): `checkSite` takes `maxHtmlBytes` (default 10 MiB, like the Python `MAX_RESPONSE_SIZE`); a larger page is not read and yields an `input-limit` error finding instead of being truncated. The README now states that an invalid page URL is evaluated against `/` for robots.txt.
+
+### Added
+- `geo audit --format json` now emits `schema_version`, with the same value and meaning as the web API (`1`, one shared constant `JSON_SCHEMA_VERSION` in `config.py`); the contract test and `docs/json-contract.md` cover it (#709).
+- The CI checks the `@auriti-labs/geo-core` (private) package contents with `npm pack --dry-run`, failing on a missing file or on any file outside `src/*.js`.
+- Release preflight: the publish workflow fails when the tag does not match the `pyproject.toml` version, and installs the built wheel (alone, with `[web]`, with `[mcp]`) and the sdist in clean environments before publishing. The CI checks the `astro-geoready` package contents with `npm pack --dry-run`, and a new test keeps the version (pyproject, `__init__` fallback, latest CHANGELOG release, `capabilities.json`) and the headline counts in README, SKILL.md and docs in line with the code.
+
+## [4.30.4] — 2026-11-26
+
+### Fixed
+- The GitHub Action no longer reports a threshold as met when the score is not a valid number. `min-score` and `threshold` must be integers between 0 and 100 (999 was accepted). The check uses distinct exit codes: 0 met, 1 below, 2 score not finite or not numeric (NaN, text, out of range), and the step fails in both failing cases.
+- The legacy composite action (`.github/actions/geo-audit`) had the same flaw with a decimal score (69.5 against 70 passed) and now applies the same check. It also removes a report left over from an earlier run before auditing, so a failed audit cannot be masked by a stale file.
+
+### Changed
+- The Action describes its score as an AI search readiness score, not a citability score.
+- The README FAQ and the benchmark paragraph use the 24 November median (65/100) and say that scores of different rubric versions are only roughly comparable.
+- Node.js 22 is the minimum for the npm packages in `integrations/` (Node 20 reached end of life on 30 April 2026), and the CI runs them on Node 22 and 24. `astro-geoready` goes to 0.2.0 for that reason.
+
+### Added
+- `conformance/` and `integrations/core`: a dependency-free JS core with five build checks (robots.txt and the AI search bots, sitemap pages that are noindex or answer 4xx/5xx, canonical, JSON-LD syntax, sitemap `lastmod`), tested against the same cases as the Python engine. The package is private and not published.
+
+## [4.30.3] — 2026-11-26
+
+### Security
+- The composite GitHub Action no longer interpolates its inputs into shell scripts. `url`, `format`, `output-file`, `min-score` and `threshold` now reach the scripts as environment variables and are validated first (format whitelist, safe output-file name, integer thresholds). Before this, a crafted input value could run commands in the caller's runner.
+
+### Fixed
+- The Action's `fail-on-warning` read a temporary file that an earlier step had already deleted, so it always counted zero and never failed. It now fails when the audit returns any recommendation.
+- The score threshold compares numbers, so a decimal score no longer breaks the check. The temporary report file is removed in a final step that runs even when an earlier step fails.
+
+### Added
+- Action input `max-recommendations`: fail only when the audit returns more recommendations than the limit. `fail-on-warning` remains as a shortcut for a limit of zero.
+- Action input `version`: pin the `geo-optimizer-skill` version the Action installs.
+
+### Changed
+- The README example audit shows engine 4.30.2 on rubric v5 (example.com 36/100, geoready.dev 94/100) instead of a September run.
+- The CI/CD docs say which of the two composite actions is the one published in the Marketplace.
+
+## [4.30.2] — 2026-11-26
+
+### Fixed
+- `fetch_url()` reports timeout and connection failures in English ("Timeout (10s) after exponential retry", "Connection failed after exponential retry") instead of Italian. The messages reach API clients and reports as they are, and the product surfaces are English-only. The MCP error classifier matches the substrings "timeout" and "connection", so its behaviour is unchanged.
+
+## [4.30.1] — 2026-11-26
+
+> Note: the 4.30.0 tag and its GHCR image exist, but this version was never published on PyPI (the publish run failed on a test that needed the optional web extra, which that workflow does not install). Use 4.30.1, which has the same changes.
+
+### Fixed
+- `tests/test_server_plugins_opt_in.py`: the geo-web test is skipped when `starlette` or `fastapi` is not installed, like the MCP one, so the publish workflow (`pip install -e ".[dev]"`) can run the suite.
+
+## [4.30.0] — 2026-11-26
+
+### Changed
+- Third-party check plugins (`geo_optimizer.checks` entry points) are now opt-in in the MCP server and in `geo-web`: set `GEO_ENABLE_PLUGINS=1` in the server's environment to load them. Both servers can be exposed to other people or to AI agents, so importing code from installed packages should be a decision by the operator. The `geo` CLI and the Python API are unchanged (plugins load by default, `--no-plugins` and `GEO_NO_PLUGINS=1` still turn them off, and `GEO_NO_PLUGINS=1` wins over `GEO_ENABLE_PLUGINS=1`).
+- `docs/json-contract.md`: documents the fields of the CLI JSON that the web API contract did not list (`run_timestamp`, `bot_blocks`, `cdn_check`, `cdn_check.block_pattern`, `checks.robots_txt.details.status_code`, `checks.schema_jsonld.details.has_visible_faq`) and says that the CLI JSON has no `schema_version`.
+- `docs/mcp-server.md` (and the copy bundled with `geo-web`): describes the nine categories, the `score_version` and `include_receipt` arguments, the 12 tools, the 60 s fetch limit and the plugin setting.
+- README and `docs/scoring-rubric.md` say that rubric v5 is the default since 4.27.1, the first published version (4.27.0 was never published to PyPI); the alt text of the terminal screenshot no longer names a rubric version.
+- `research/calibration-2026-10`: the per-page `results.csv` is withdrawn from the repository while the study assesses whether rows can be tied back to individual sites; the aggregate results and the scripts remain.
+
+## [4.29.1] — 2026-11-25
+
+### Fixed
+- README: the book paragraph and the band note no longer call rubric v2 the default (v5 has been since 4.27.0). The package description no longer says the tool checks whether engines cite a site; it audits readiness and samples citations.
+
+## [4.29.0] — 2026-11-25
+
+### Added
+- `geo citations` reports `answers_without_sources` and `no_citation_answer_rate`: how many answers returned no source at all, and their share of all answers (LLM providers; the SERP path leaves them at 0). They sit beside the existing rates in the JSON result and the web API; the rates, intervals, verdicts and the 0-100 score are unchanged, and the text output is unchanged.
+
+### Changed
+- `fetch_url` and `fetch_url_async` stop a fetch after a total time limit (`total_timeout`, default 60 s for redirects and body together). The per-request timeout alone did not stop a server that answers each read in time but drips the body a few bytes at a time. The error is `Total time limit exceeded`.
+- The async client followed at most 9 redirects and the sync client 10; both now follow 10.
+
+### Fixed
+- The scoring rubric doc (and its web copy) said in five places that v2 stays the default, after 4.27.0 made v5 the default: the section heading and the v3, v4, v5 and v6 notes.
+
+## [4.28.0] — 2026-11-24
+
+### Added
+- `GEO_NO_PLUGINS=1` keeps installed `geo_optimizer.checks` plugins from loading in the callers that have no flag (`fix`, `monitor`, `track`, `diff`, `perception`, the MCP tools and `geo-web`). Unset, behaviour is unchanged: plugins still load by default.
+
+### Changed
+- `docs/llms-txt.md` (and its copy in the web docs) no longer says `llms.txt` increases the probability of being cited: it is described as a proposed convention, in line with `SKILL.md`.
+- `SKILL.md` no longer carries a command count (it said 16, the CLI has 20), and a test now checks that the README count matches the CLI.
+
+### Fixed
+- The README opening promised a score for whether engines "can crawl it, understand it, and cite it"; it now says the score measures technical readiness, not whether an engine will cite the site. The contributing clone URL named `YOUR_USERNAME` instead of `Auriti-Labs`.
+- The band meanings in `docs/scoring-rubric.md` and `docs/geo-audit.md` (and their web copies) claimed "Fully optimized for AI citation engines" and "AI engines cannot reliably discover or cite you". They now describe readiness only. Band names and thresholds are unchanged.
+- `SCORING_RUBRIC.md` was the internal project-quality rubric, not the GEO Score; it is now `PROJECT_QUALITY_HISTORY.md` and points to `docs/scoring-rubric.md` for the score.
+- The comment above the RAG anchor pattern said "10-40 words" while the pattern matches 30 to 200 characters.
+
+## [4.27.1] — 2026-11-24
+
+### Fixed
+- The release workflow runs the tests with only the `dev` extra, and one test of the 4.27.0 default-rubric change needed the optional `mcp` package, so the 4.27.0 tag was never published to PyPI. The test now skips when `mcp` is absent. 4.27.0 exists as a Git tag only; everything in it ships in 4.27.1.
+
+## [4.27.0] — 2026-11-24
+
+> Note: the 4.27.0 tag and its GHCR image exist, but this version was never published on PyPI (the publish run failed on a test that needed an optional extra). Use 4.27.1, which has the same changes.
+
+### Changed
+- **Breaking for scores:** the default rubric is now v5 (it was v2): `DEFAULT_SCORE_VERSION`, `geo audit`, the web API and the MCP `geo_audit` tool. This closes a known inconsistency of v2, where the schema visibility point was given when a single schema's name or headline was visible, even if FAQPage questions or product prices were not on the page. Scores change for every site: robots.txt is scored as access (v3), FAQPage and Article points apply by page type (v4), robots is judged on the audited page and schema visibility is strict (v5; the page `<title>` counts as visible text there, so a `WebPage.name` equal to the title no longer fails). History, diff and drift compare only snapshots with the same `score_version`, so the first audit after the change starts a new series. Pass `--score-version 2` (or `score_version=2`) for the old numbers; v1 to v6 are unchanged. The access gate of v6 stays opt-in.
+
 ## [4.26.0] — 2026-11-21
 
 ### Changed

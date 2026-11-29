@@ -40,13 +40,14 @@ from geo_optimizer.core.llms_generator import (
     fetch_sitemap,
     generate_llms_txt,
 )
+from geo_optimizer.core.registry import server_plugins_enabled
 from geo_optimizer.core.telemetry import (
     _telemetry,
     geo_audit_run,
     geo_badge_generated,
     geo_score_improved,
 )
-from geo_optimizer.models.config import CATEGORY_MAX
+from geo_optimizer.models.config import CATEGORY_MAX, JSON_SCHEMA_VERSION
 from geo_optimizer.models.results import SitemapUrl
 
 logger = logging.getLogger(__name__)
@@ -1104,6 +1105,9 @@ async def citations_check(request: Request, body: CitationsCheckRequest):
         "domain_citation_rate": result.domain_citation_rate,
         "url_mention_rate": result.url_mention_rate,
         "organic_presence_rate": result.organic_presence_rate,
+        "source_observation_status": result.source_observation_status,
+        "answers_without_sources": result.answers_without_sources,
+        "no_citation_answer_rate": result.no_citation_answer_rate,
         "top_cited_domains": result.top_cited_domains,
         "entries": [
             {
@@ -1221,7 +1225,7 @@ async def audit_pdf(
             from geo_optimizer.core.audit import run_full_audit
 
             audit_result = await asyncio.wait_for(
-                asyncio.to_thread(run_full_audit, url),
+                asyncio.to_thread(run_full_audit, url, load_plugins=server_plugins_enabled()),
                 timeout=_AUDIT_TIMEOUT_S,
             )
             data = _audit_result_to_dict(audit_result)
@@ -1293,7 +1297,7 @@ async def badge(
             # Run in separate thread to avoid blocking the event loop
             # Bounded wait to avoid blocking the event loop (fix #82)
             result = await asyncio.wait_for(
-                asyncio.to_thread(run_full_audit, url),
+                asyncio.to_thread(run_full_audit, url, load_plugins=server_plugins_enabled()),
                 timeout=_AUDIT_TIMEOUT_S,
             )
             data = _audit_result_to_dict(result)
@@ -1386,7 +1390,7 @@ async def badge_endpoint(
             from geo_optimizer.core.audit import run_full_audit
 
             result = await asyncio.wait_for(
-                asyncio.to_thread(run_full_audit, url),
+                asyncio.to_thread(run_full_audit, url, load_plugins=server_plugins_enabled()),
                 timeout=_AUDIT_TIMEOUT_S,
             )
             data = _audit_result_to_dict(result)
@@ -1473,7 +1477,7 @@ async def _run_audit(url: str) -> JSONResponse:
 
         # Run in a separate thread with a bounded wait to avoid blocking the event loop (fix #82)
         result = await asyncio.wait_for(
-            asyncio.to_thread(run_full_audit, url),
+            asyncio.to_thread(run_full_audit, url, load_plugins=server_plugins_enabled()),
             timeout=_AUDIT_TIMEOUT_S,
         )
     except asyncio.TimeoutError as exc:
@@ -1563,7 +1567,7 @@ def _audit_result_to_dict(result) -> dict:
     base = dataclasses.asdict(result)
 
     # JSON contract version — consumers must handle missing (default 0 = pre-v1)
-    base["schema_version"] = 1
+    base["schema_version"] = JSON_SCHEMA_VERSION
 
     # Additive field: recommendations grouped by producing category (+ "other"). Same strings as
     # base["recommendations"]; an empty dict means the category is unknown (legacy cached result).
@@ -2181,15 +2185,14 @@ async def ai_faq():
             {
                 "question": "What is GEO Optimizer?",
                 "answer": (
-                    "An open-source toolkit that audits websites for AI"
-                    " search visibility, scoring 0-100 based on 47"
-                    " research-backed methods."
+                    "An open-source toolkit that audits how ready a website is for AI answer engines, scoring it 0-100."
                 ),
             },
             {
                 "question": "How is the score calculated?",
                 "answer": (
-                    "Across 9 rubric v2 categories: Google AI readiness (20pt),"
+                    "Across 9 categories (rubric v5, the default; v2 has the same"
+                    " maxima): Google AI readiness (20pt),"
                     " robots.txt (14pt), schema (14pt), content (14pt),"
                     " brand & entity (12pt), meta (11pt), llms.txt (6pt),"
                     " signals (6pt), and AI discovery (3pt)."
@@ -2412,8 +2415,8 @@ async def gap_analysis(request: Request, body: GapAnalysisRequest):
         from geo_optimizer.core.gap_analysis import build_gap_analysis
 
         # Full audit for both
-        result1 = await asyncio.to_thread(run_full_audit, url1)
-        result2 = await asyncio.to_thread(run_full_audit, url2)
+        result1 = await asyncio.to_thread(run_full_audit, url1, load_plugins=server_plugins_enabled())
+        result2 = await asyncio.to_thread(run_full_audit, url2, load_plugins=server_plugins_enabled())
         result = build_gap_analysis(result1, result2)
     except Exception as exc:
         logger.error("Gap analysis error: %s", exc)

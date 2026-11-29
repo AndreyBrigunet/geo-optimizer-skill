@@ -15,6 +15,7 @@ The check must implement the ``AuditCheck`` Protocol.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -54,6 +55,17 @@ class AuditCheck(Protocol):
     max_score: int
 
     def run(self, url: str, soup: Any = None, **kwargs: Any) -> CheckResult: ...
+
+
+def server_plugins_enabled() -> bool:
+    """Tell the MCP server and geo-web whether to run third-party check plugins.
+
+    These two entry points can be exposed to other people or to AI agents, so plugins are
+    opt-in there: set ``GEO_ENABLE_PLUGINS=1`` in the server's environment to load them.
+    ``GEO_NO_PLUGINS=1`` still wins (see ``CheckRegistry.load_entry_points``). The CLI and the
+    Python API keep loading plugins by default.
+    """
+    return os.environ.get("GEO_ENABLE_PLUGINS", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 class CheckRegistry:
@@ -125,6 +137,11 @@ class CheckRegistry:
 
         Fix #18: loading inside the lock to prevent race conditions.
         """
+        # Opt-out for callers that have no flag (MCP tools, geo-web, fix, monitor, track, diff,
+        # perception): GEO_NO_PLUGINS=1 keeps third-party entry points from being imported.
+        if os.environ.get("GEO_NO_PLUGINS", "").strip().lower() in {"1", "true", "yes", "on"}:
+            return 0
+
         with cls._lock:
             if cls._loaded_entry_points:
                 return 0

@@ -88,7 +88,7 @@ geo audit --url https://yoursite.com --score-version 1
 | `--save-history` | No | Save the URL audit in local history (`~/.geo-optimizer/tracking.db`) |
 | `--regression` | No | Exit with code `1` if the score dropped vs the previous saved snapshot |
 | `--retention-days` | No | Retention window for local snapshots (default: `90`) |
-| `--score-version` | No | Scoring rubric version: `2` (default), `3` (v2 with robots.txt scored as access, opt-in), `4` (v3 plus schema scored by page type, opt-in) or `1` (legacy) |
+| `--score-version` | No | Scoring rubric version: `5` (default; v4 plus robots judged on the page and strict schema visibility), `2` (the default until 4.26.0), `3` (v2 with robots.txt scored as access, opt-in), `4` (v3 plus schema scored by page type, opt-in) `6` (v5 plus an access gate, opt-in) or `1` (legacy) |
 | `--check-links` | No | Verify that internal links resolve. Sends up to 25 extra HTTP requests to the audited host; external links are never requested. Single page only (`--url`) |
 
 \* Use either `--url` or `--sitemap`.
@@ -204,10 +204,10 @@ The score is the sum of all points earned across **9 categories**, capped at 100
 
 | Score | Label | Meaning |
 |-------|-------|---------|
-| 86-100 | Excellent | Fully optimized for AI citation engines |
-| 68-85 | Good | Well-optimized, minor gaps remain |
-| 36-67 | Foundation | Partially visible — key signals missing |
-| 0-35 | Critical | AI engines cannot reliably discover or cite you |
+| 86-100 | Excellent | Most readiness checks pass, few gaps remain |
+| 68-85 | Good | Solid technical readiness, some gaps remain |
+| 36-67 | Foundation | Partial readiness: key signals are missing |
+| 0-35 | Critical | Core signals for AI search are missing |
 
 ---
 
