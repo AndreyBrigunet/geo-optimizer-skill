@@ -9,6 +9,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · [SemVer](https://semv
 
 ---
 
+## [4.31.2] — 2026-12-02
+
+### Changed
+- `geo citations` and `POST /api/citations`: when the provider returns no sources (every provider except Perplexity) and the brand is not mentioned either, the verdict is the new `not_measurable` instead of `invisible`. Without sources the check cannot tell "not cited" from "sources not available". Existing verdicts keep their names and meaning (the CLI text of `mentioned_only` no longer says "never cites" when the provider returns no sources); clients that switch on `verdict` should handle the new value.
+
+### Fixed
+- `G-DATES` no longer counts a date that appears only inside an HTML comment (for example `<!-- Published 2026-03-12 -->`) as a visible date. The 4.31.1 text-date check read comments by mistake; a page whose only date is in a comment goes back to the "Date only in structured data" warning. Pages that show the date as real text, a `<time datetime>` element or an `article:published_time` meta tag are unchanged.
+
+---
+
+## [4.31.1] — 2026-11-30
+
+### Fixed
+- `G-DATES` counts a date written in the page text next to a word such as Published, Posted, Updated or Last modified (English) as a visible date. Before, only a `<time datetime>` element or an `article:published_time` meta tag counted, so a page that showed its date as plain text was told "Date only in structured data: show it on the page too". Such a page, with a structured date as well, moves from a warning to a pass and its Google AI score rises by 1 point; no other page is affected.
+- An `/llms.txt` answered with status 200 and an HTML page (a soft-404: the site's HTML shell served for every unknown path) is no longer counted as a found llms.txt. A body starting with `<!doctype` or `<html`, or a `text/html` content type without `text/plain`, now gives `llms.found = false` and no llms.txt points, in the sync and the response-based audit paths. Score effect: a site with such a soft-404 loses the 3 points it was wrongly given; files served as `text/plain` or markdown are unchanged.
+
+### Changed
+- The text report no longer says "Contact information missing" for a page that shows an email or phone number but has no contact schema. It says "No contact details in structured data (a visible email or phone number is not read)", and the rich report labels the row "Contact details in schema". Detection and scores are unchanged: the signal is part of the rubric and still reads only JSON-LD (an Organization with address, telephone, email or contactPoint, or a Person with a job title or credential).
+
+### Added
+- `geo audit`, `geo track` and `geo monitor` print one line on stderr after a text or rich report, pointing to hosted monitoring. It is shown only to a person in a terminal: never for `--format json`, `sarif`, `junit`, `github`, `html` or `pdf`, never with `--output`, never when `CI` is set, and `GEO_QUIET=1` turns it off.
+
+---
+
 ## [4.31.0] — 2026-11-27
 
 ### Fixed

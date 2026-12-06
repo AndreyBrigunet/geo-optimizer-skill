@@ -144,7 +144,7 @@ geo drift --url https://yoursite.com
 geo monitor --domain yoursite.com
 
 # Ask real AI engines whether your brand is mentioned and your domain cited.
-# AI answers vary run to run — sample each query 5x for a confidence interval.
+# AI answers vary run to run — sample each query 8x for a confidence interval.
 geo citations --brand "YourBrand" --domain yoursite.com --topic "your product category"  # 8 samples per query by default; --runs 1 for one cheap sample
 
 # Save or query archived AI answer snapshots, and score citation quality in one
@@ -286,7 +286,7 @@ Treat AI visibility like test coverage. The GitHub Action scores your site, fail
 
 ```yaml
 # .github/workflows/geo.yml
-- uses: Auriti-Labs/geo-optimizer-skill@v4.31.0
+- uses: Auriti-Labs/geo-optimizer-skill@v4.31.2
   with:
     url: https://yoursite.com
     min-score: 70        # fail the build below 70
@@ -489,7 +489,7 @@ Yes. *AI Search Engineering: A Technical Guide to Generative Engine Optimization
 
 ## Roadmap
 
-Focused release waves, not noisy patches: 110 releases since February 2026, currently **v4.31.0**. Next up is the v5.0 cycle — signal architecture, retrieval surface analysis, and scoring recalibration. Calendar and direction: [docs/ROADMAP.md](docs/ROADMAP.md).
+Focused release waves, not noisy patches: 112 releases since February 2026, currently **v4.31.2**. Next up is the v5.0 cycle — signal architecture, retrieval surface analysis, and scoring recalibration. Calendar and direction: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
